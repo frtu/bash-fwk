@@ -273,6 +273,33 @@ envcreate() {
 
   scriptpersistverbose "env-${ENV_NAME}" "export ${ENV_NAME}=${ENV_VALUE}"
 }
+cmdcreate() {
+  usage $# "CMD_NAME" "FILE_PATH" "[ADDITIONAL_PARAMS:--verbose --color=always]"
+  ## Display Usage and exit if insufficient parameters. Parameters prefix with [ are OPTIONAL.
+  if [[ "$?" -ne 0 ]]; then return -1; fi
+
+  local CMD_NAME=$1
+  local FILE_PATH=$2
+  ##################################
+  # CHECK PARAMS WRONG
+  if [ ! -f "$FILE_PATH" ]; then
+    echo "File doesn't exist : ${FILE_PATH}. Please provide a valid file to alias!" >&2
+    return -1
+  fi
+  ##################################
+
+  # Resolve file to its FULL PATH
+  local FULL_PATH=$(cd $(dirname $FILE_PATH) && pwd -P)/$(basename $FILE_PATH)
+  if [ ! -x "$FULL_PATH" ]; then
+    echo "WARNING : '${FULL_PATH}' is NOT executable, the alias will fail until you 'chmod +x' it" >&2
+  fi
+
+  # OPTIONAL params baked into the alias. Args typed by the user at call time are still appended AFTER them.
+  local ADDITIONAL_PARAMS=${@:3}
+  local ALIAS_LINE="alias ${CMD_NAME}='${FULL_PATH}${ADDITIONAL_PARAMS:+ ${ADDITIONAL_PARAMS}}'"
+
+  scriptpersistverbose "cmd-${CMD_NAME}" "${ALIAS_LINE}"
+}
 scriptpersistverbose() {
   usage $# "SCRIPT_NAME" "CMD"
   ## Display Usage and exit if insufficient parameters. Parameters prefix with [ are OPTIONAL.
