@@ -88,6 +88,15 @@ The script will install :
 - .bashrc : load all the scripts in the following folders
 - core\ : this folder contains all the linux generic script that is **ALWAYS** imported
 
+### Auto-loaded files: rules
+
+Every `*.bash` file in `core/`, `scripts/<OS>/` and `scr-local/` is sourced at **each shell start**, in bash and in zsh.
+
+- **Define only**: functions, aliases, variables, `import` of libs. **Never run a command at load time**: anything that installs, upgrades or changes the system goes inside a function (e.g. `instytdl`), or in a root-level `autoinstaller4curl-*.bash` meant for `curl | bash`.
+- **Stay portable** in `root/` and `core/`: no bash-only builtins such as `type -t`, `declare -A`, `shopt`, `BASH_SOURCE` (use `typeset -f name` to test for a function).
+- **Disable a file** by renaming it `*.bas` (e.g. `service-ssh.bas`).
+- **Check before committing**: `test/test-load.sh` (static checks + loads the profile in a throwaway `HOME` under bash and zsh). Install it as a hook once: `ln -s ../../test/test-load.sh .git/hooks/pre-commit`
+
 ### Services
 
 Service commands "srv" are command that is heavy (loading SSH keys, ...), or have dependencies that comes deactivated.
