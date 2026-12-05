@@ -8,6 +8,9 @@ export CLAUDE_ROUTER_CONFIG_FILE=${CLAUDE_ROUTER_PATH}/config.json
 export OPENCODE_CONF_PATH=~/.config/opencode
 export OPENCODE_CONFIG_FILE=${OPENCODE_CONF_PATH}/opencode.json
 
+export OPENCODE_WORKSPACE_PATH=~/.local/share/opencode
+export OPENCODE_LOG_FILE=${OPENCODE_WORKSPACE_PATH}/log/opencode.log
+
 export ANTHROPIC_SCRIPT_NAME="env-anthropic"
 export ANTHROPIC_SCRIPT_PATH=$LOCAL_SCRIPTS_FOLDER/${ANTHROPIC_SCRIPT_NAME}.bash
 
@@ -131,6 +134,7 @@ lmconfanthropicrm() {
 ####################################################################################################################
 # OpenCode AI
 ####################################################################################################################
+alias lmoinst=inst_opencode
 inst_opencode() {
   echo "Installing OpenCode AI"
   brew install anomalyco/tap/opencode
@@ -149,6 +153,15 @@ lmo() {
 }
 lmocd() {
   cd ${OPENCODE_CONF_PATH}
+}
+lmolog() {
+  code ${OPENCODE_LOG_FILE}
+}
+lmowcd() {
+  cd ${OPENCODE_WORKSPACE_PATH}
+}
+lmowauth() {
+  code ${OPENCODE_WORKSPACE_PATH}/auth.json
 }
 alias lmoconf=lconfopencode
 lconfopencode() {
