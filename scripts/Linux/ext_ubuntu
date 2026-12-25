@@ -126,6 +126,12 @@ inst_diskman() {
 inst_inxi() {
   inst inxi
 }
+# Edit the boot menu (order, default entry, timeout...). PPA only, amd64 only : https://launchpad.net/~danielrichter2007/+archive/ubuntu/grub-customizer
+#  https://launchpad.net/grub-customizer
+inst_grub_customizer() {
+  aptrepo danielrichter2007/grub-customizer
+  inst grub-customizer
+}
 # RAM Optimizer
 inst_preload() {
   inst preload
