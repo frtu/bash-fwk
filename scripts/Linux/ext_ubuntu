@@ -2,15 +2,16 @@ echo "=== Loading Ubuntu ==="
 
 # Add Node repo URL
 export NODE_URL_PREFIX="deb"
-export EXEC="sudo -E bash -"
+# -E only makes sense with sudo : root gets a plain "bash -"
+export EXEC="${SUDO_CONDITIONAL:+sudo -E }bash -"
 
 sysfix() {
-  echo "sudo dpkg --configure -a"
-  sudo dpkg --configure -a
+  echo "${SUDO_CONDITIONAL}dpkg --configure -a"
+  ${SUDO_CONDITIONAL} dpkg --configure -a
 }
 sysupg() {
-  echo "sudo apt-get update && sudo apt-get upgrade -y"
-  sudo apt-get update && sudo apt-get upgrade -y
+  echo "${INSTALL_TOOL} update && ${INSTALL_TOOL} upgrade"
+  upd && upg
 }
 
 inst_exfat() {
@@ -26,32 +27,18 @@ inst_ios() {
 }
 inst_android() {
   inst mtpfs mtp-tools
-  sudo add-apt-repository ppa:samoilov-lex/aftl-stable
-  sudo apt-get update && sudo apt install android-file-transfer
+  aptrepo samoilov-lex/aftl-stable
+  inst android-file-transfer
 }
 inst_wine() {
   # FOLOW : https://www.how2shout.com/linux/how-to-install-wechat-client-on-ubuntu-linux/
-  sudo dpkg --add-architecture i386
-  wget -O - https://dl.winehq.org/wine-builds/winehq.key | sudo apt-key add -
-  sudo add-apt-repository 'deb https://dl.winehq.org/wine-builds/ubuntu/ focal main'
-  sudo apt update
-  sudo apt install --install-recommends winehq-stable
+  ${SUDO_CONDITIONAL} dpkg --add-architecture i386
+  wget -O - https://dl.winehq.org/wine-builds/winehq.key | ${SUDO_CONDITIONAL} apt-key add -
+  ${SUDO_CONDITIONAL} add-apt-repository 'deb https://dl.winehq.org/wine-builds/ubuntu/ focal main'
+  upd
+  inst --install-recommends winehq-stable
 }
 
-inst_docker() {
-  # FOLOW : https://docs.docker.com/install/linux/docker-ce/ubuntu/#install-docker-ce
-  apt install -y apt-transport-https ca-certificates curl software-properties-common
-  curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo apt-key add -
-  sudo apt-key fingerprint 0EBFCD88
-  sudo add-apt-repository "deb [arch=amd64] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable"
-  apt update
-  apt install -y docker-ce
-  sudo docker run hello-world
-  sudo curl -L https://github.com/docker/compose/releases/download/1.21.2/docker-compose-`uname -s`-`uname -m` -o /usr/local/bin/docker-compose
-  sudo chmod +x /usr/local/bin/docker-compose
-  
-  dck
-}
 inst_minikube_standalone() {
   echo "Install Docker to allow K8S to work on standalone"
   echo "-------------------------------------------------"
@@ -59,15 +46,14 @@ inst_minikube_standalone() {
 
   echo "Install Minikube"
   echo "-------------------------------------------------"
-  sudo apt-get update && sudo apt-get install -y apt-transport-https
-  curl -s https://packages.cloud.google.com/apt/doc/apt-key.gpg | sudo apt-key add -
-  echo "deb https://apt.kubernetes.io/ kubernetes-xenial main" | sudo tee -a /etc/apt/sources.list.d/kubernetes.list
-  sudo apt-get update
-  sudo apt-get install -y kubectl
+  upd
+  inst apt-transport-https
+  curl -s https://packages.cloud.google.com/apt/doc/apt-key.gpg | ${SUDO_CONDITIONAL} apt-key add -
+  echo "deb https://apt.kubernetes.io/ kubernetes-xenial main" | ${SUDO_CONDITIONAL} tee -a /etc/apt/sources.list.d/kubernetes.list
+  upd
+  inst kubectl
 
-  curl -Lo minikube https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64 && chmod +x minikube
-  sudo mkdir -p /usr/local/bin/
-  sudo install minikube /usr/local/bin/
+  inst_dl_bin minikube https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
 
   kmloadpersist minikube --vm-driver=none
 }
@@ -82,10 +68,10 @@ inst_rust() {
 }
 
 inst_clean() {
-  echo "sudo apt-get clean"
-  sudo apt-get clean
-  echo "sudo apt-get autoremove"
-  sudo apt-get autoremove
+  echo "${SUDO_CONDITIONAL}apt-get clean"
+  ${SUDO_CONDITIONAL} apt-get clean
+  echo "${SUDO_CONDITIONAL}apt-get autoremove"
+  ${SUDO_CONDITIONAL} apt-get autoremove
 }
 
 # apt add PPA repo - Personal Package Archives
@@ -95,8 +81,8 @@ aptrepo() {
   if [[ "$?" -ne 0 ]]; then return 1; fi
 
   local PPA_NAME=$1
-  echo "sudo add-apt-repository -y ppa:${PPA_NAME}"
-  sudo add-apt-repository -y ppa:${PPA_NAME}
+  echo "${SUDO_CONDITIONAL}add-apt-repository -y ppa:${PPA_NAME}"
+  ${SUDO_CONDITIONAL} add-apt-repository -y ppa:${PPA_NAME}
 
   upd
 }
@@ -121,7 +107,7 @@ inst_wheather() {
 inst_tlp() {
   aptrepo linrunner/tlp
   inst tlp tlp-rdw
-  sudo tlp start
+  ${SUDO_CONDITIONAL} tlp start
 }
 inst_cpufreq() {
   inst indicator-cpufreq
@@ -177,11 +163,11 @@ hd() {
     OPTIONAL_ARGS="${OPTIONAL_ARGS} -class ${ARG}"
   done
 
-  echo "sudo lshw ${OPTIONAL_ARGS}"
-  sudo lshw ${OPTIONAL_ARGS}
+  echo "${SUDO_CONDITIONAL}lshw ${OPTIONAL_ARGS}"
+  ${SUDO_CONDITIONAL} lshw ${OPTIONAL_ARGS}
 }
 instgraphics() {
-  sudo ubuntu-drivers devices
+  ${SUDO_CONDITIONAL} ubuntu-drivers devices
   inst nvidia-340 nvidia-modprobe
 }
 
@@ -200,7 +186,7 @@ srvstop() {
   fi
 
   local SERVICE_NAME=$1
-  sudo service ${SERVICE_NAME} stop
+  ${SUDO_CONDITIONAL} service ${SERVICE_NAME} stop
 }
 srvrm() {
   usage $# "SERVICE_NAME"
@@ -222,8 +208,8 @@ syslangunset() {
   unset LC_ALL
 }
 sysupdfullrelease() {
-  sudo do-release-upgrade
+  ${SUDO_CONDITIONAL} do-release-upgrade
 }
 sysupdfullreleasechk() {
-  sudo do-release-upgrade -c
+  ${SUDO_CONDITIONAL} do-release-upgrade -c
 }

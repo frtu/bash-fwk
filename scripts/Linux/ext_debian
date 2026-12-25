@@ -35,7 +35,3 @@ inst_pibenchmarks() {
 }
 # Perofrmance testing
 alias inst_sysbench="inst sysbench"
-
-inst_samba() {
-  ${SUDO_CONDITIONAL} inst samba samba-common-bin cifs-utils -y
-}

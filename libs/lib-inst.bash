@@ -61,7 +61,7 @@ bincp() {
   local EXEC_FILE_NAME=$1
   local EXEC_FINAL_NAME=${2:-$1}
   local BIN_PATH=${3:-/usr/local/bin/}
-  sudo cp ${EXEC_FILE_NAME} ${BIN_PATH}/${EXEC_FINAL_NAME}
+  ${SUDO_CONDITIONAL} cp ${EXEC_FILE_NAME} ${BIN_PATH}/${EXEC_FINAL_NAME}
 }
 
 inst_m1() {
