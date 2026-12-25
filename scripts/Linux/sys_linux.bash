@@ -87,6 +87,15 @@ export SMB_CONF=/etc/samba/smb.conf
 inst_samba() {
   inst samba samba-common-bin
 }
+uninst_samba() {
+  uninst samba samba-common-bin
+}
+smbstart() {
+  srvstart smbd
+}
+smbstop() {
+  srvstop smbd
+}
 smbrestart() {
   srvrestart smbd
 }
