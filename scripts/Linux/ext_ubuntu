@@ -177,6 +177,227 @@ instgraphics() {
   inst nvidia-340 nvidia-modprobe
 }
 
+# Troubleshoot network : READ ONLY & no sudo, they only print the fix. Guide : docs/linux/network.md
+# Self-contained, to work offline from a USB stick : source ext_ubuntu && sysnet
+sysnet() {
+  local STATUS=0
+  sysnetdriver || STATUS=1
+  sysneteth || STATUS=1
+  sysnetwifi || STATUS=1
+  sysnetmgr || STATUS=1
+  sysnetping || STATUS=1
+
+  echo "== Result =="
+  if [[ "${STATUS}" -eq 0 ]]; then
+    echo "[OK] No problem found"
+  else
+    echo "Start with the FIRST [KO] above : it often causes the next ones"
+  fi
+  return ${STATUS}
+}
+# Does each PCI network card have a driver?
+sysnetdriver() {
+  # modprobe is in sbin, not always in the PATH of a normal user
+  local PATH="${PATH}:/usr/sbin:/sbin"
+  local KERNEL=$(uname -r)
+  local STATUS=0 FOUND=0 MISSING=0
+  local DEVICE ADDRESS NAME ALIAS MODULE FOLDER OTHER
+
+  echo "== Drivers (kernel ${KERNEL}) =="
+  for DEVICE in /sys/bus/pci/devices/*; do
+    # PCI class 0x02.... = network
+    if [[ "$(cat "${DEVICE}/class" 2>/dev/null)" != 0x02* ]]; then continue; fi
+    FOUND=1
+    ADDRESS=$(basename "${DEVICE}")
+    NAME=$(lspci -s "${ADDRESS}" 2>/dev/null | cut -d' ' -f2-)
+    NAME=${NAME:-PCI card ${ADDRESS}}
+
+    if [[ -e "${DEVICE}/driver" ]]; then
+      echo "[OK] ${NAME} : driver $(basename "$(readlink -f "${DEVICE}/driver")")"
+      continue
+    fi
+
+    STATUS=1
+    ALIAS=$(cat "${DEVICE}/modalias" 2>/dev/null)
+    MODULE=$(modprobe -S "${KERNEL}" -R "${ALIAS}" 2>/dev/null | head -1)
+    if [[ -n "${MODULE}" ]]; then
+      echo "[KO] ${NAME} : driver ${MODULE} is installed but not used"
+      echo "  => sudo modprobe ${MODULE}"
+      echo "  => if it fails, read the reason : sudo dmesg | grep -i ${MODULE}"
+      continue
+    fi
+
+    MISSING=1
+    echo "[KO] ${NAME} : no driver in this kernel"
+    for FOLDER in /lib/modules/*/; do
+      OTHER=$(basename "${FOLDER}")
+      if [[ "${OTHER}" != "${KERNEL}" && -n "$(modprobe -S "${OTHER}" -R "${ALIAS}" 2>/dev/null)" ]]; then
+        echo "  => kernel ${OTHER} has it : reboot, then 'Advanced options for Ubuntu' in the boot menu"
+      fi
+    done
+  done
+
+  if [[ "${FOUND}" -eq 0 ]]; then
+    echo "[--] No PCI network card (USB cards are not checked here)"
+  fi
+  if [[ "${MISSING}" -eq 1 ]]; then
+    if [[ ! -d "/lib/modules/${KERNEL}" ]]; then
+      echo "  => /lib/modules/${KERNEL} doesn't exist : reboot to use an installed kernel"
+    elif [[ "$(dpkg-query -W -f='${Status}' "linux-modules-extra-${KERNEL}" 2>/dev/null)" != "install ok installed" ]]; then
+      echo "  => package linux-modules-extra-${KERNEL} is not installed. With internet :"
+      echo "     sudo apt install linux-modules-extra-${KERNEL}"
+      echo "  => without internet, print the files to download from another computer :"
+      echo "     apt-get install --print-uris linux-modules-extra-${KERNEL}"
+    else
+      echo "  => drivers package is installed, rebuild the index then reboot : sudo depmod -a"
+    fi
+  fi
+  if [[ -n "$(dpkg --audit 2>/dev/null)" ]]; then
+    STATUS=1
+    echo "[KO] Some packages are half installed"
+    echo "  => sudo dpkg --configure -a (or 'sysfix')"
+  fi
+  return ${STATUS}
+}
+# List physical interfaces (internal). $1 : eth or wifi
+_sysnetls() {
+  local INTERFACE TYPE
+  for INTERFACE in /sys/class/net/*; do
+    # Virtual interfaces (lo, docker0...) have no device
+    if [[ ! -e "${INTERFACE}/device" ]]; then continue; fi
+    TYPE=eth
+    if [[ -e "${INTERFACE}/wireless" || -e "${INTERFACE}/phy80211" ]]; then TYPE=wifi; fi
+    if [[ "${TYPE}" == "$1" ]]; then basename "${INTERFACE}"; fi
+  done
+}
+# Cable
+sysneteth() {
+  local STATUS=0 INTERFACE
+  local INTERFACES=$(_sysnetls eth)
+
+  echo "== Ethernet =="
+  if [[ -z "${INTERFACES}" ]]; then
+    # Not an error : many computers don't have one. sysnetdriver reports cards without driver
+    echo "[--] No ethernet interface. If this computer has one, check 'sysnetdriver'"
+    return ${STATUS}
+  fi
+  for INTERFACE in ${INTERFACES}; do
+    # carrier can't be read when the interface is down
+    case "$(cat "/sys/class/net/${INTERFACE}/carrier" 2>/dev/null)" in
+      1) echo "[OK] ${INTERFACE} : cable connected" ;;
+      0) echo "[--] ${INTERFACE} : no cable detected. If plugged, try another cable or port" ;;
+      *)
+        STATUS=1
+        echo "[KO] ${INTERFACE} : disabled"
+        echo "  => sudo ip link set ${INTERFACE} up"
+        ;;
+    esac
+  done
+  return ${STATUS}
+}
+sysnetwifi() {
+  local STATUS=0 INTERFACE SWITCH
+  local INTERFACES=$(_sysnetls wifi)
+
+  echo "== Wifi =="
+  for SWITCH in /sys/class/rfkill/*; do
+    if [[ "$(cat "${SWITCH}/type" 2>/dev/null)" != "wlan" ]]; then continue; fi
+    if [[ "$(cat "${SWITCH}/hard")" == "1" ]]; then
+      STATUS=1
+      echo "[KO] Blocked by hardware"
+      echo "  => use the wifi switch or key of the computer (e.g. Fn+F8), or enable it in the BIOS"
+    fi
+    if [[ "$(cat "${SWITCH}/soft")" == "1" ]]; then
+      STATUS=1
+      echo "[KO] Blocked by software (airplane mode?)"
+      echo "  => sudo rfkill unblock wifi"
+    fi
+  done
+  if [[ -z "${INTERFACES}" ]]; then
+    # Not an error : many computers don't have one. sysnetdriver reports cards without driver
+    echo "[--] No wifi interface. If this computer has one, check 'sysnetdriver'"
+    return ${STATUS}
+  fi
+  for INTERFACE in ${INTERFACES}; do
+    if [[ "$(cat "/sys/class/net/${INTERFACE}/operstate" 2>/dev/null)" == "up" ]]; then
+      echo "[OK] ${INTERFACE} : connected"
+    else
+      echo "[--] ${INTERFACE} : not connected. List networks : nmcli device wifi list"
+    fi
+  done
+  return ${STATUS}
+}
+# NetworkManager
+sysnetmgr() {
+  local STATUS=0 INTERFACE STATE
+
+  echo "== NetworkManager =="
+  if ! command -v nmcli >/dev/null 2>&1; then
+    echo "[--] Not installed : normal on Ubuntu Server, which uses 'networkctl'"
+    return 0
+  fi
+  if ! systemctl is-active --quiet NetworkManager; then
+    echo "[KO] Service is not running"
+    echo "  => sudo systemctl enable --now NetworkManager"
+    echo "  => if it fails, read the reason : journalctl -u NetworkManager -b -e"
+    return 1
+  fi
+  echo "[OK] Service is running"
+
+  # LC_ALL=C : nmcli translates its answers
+  if [[ "$(LC_ALL=C nmcli networking 2>/dev/null)" == "disabled" ]]; then
+    STATUS=1
+    echo "[KO] Networking is off"
+    echo "  => nmcli networking on"
+  fi
+  for INTERFACE in $(_sysnetls eth) $(_sysnetls wifi); do
+    STATE=$(LC_ALL=C nmcli -t -f DEVICE,STATE device 2>/dev/null | grep "^${INTERFACE}:" | cut -d: -f2-)
+    if [[ "${STATE}" == "unmanaged" ]]; then
+      STATUS=1
+      echo "[KO] ${INTERFACE} : ignored by NetworkManager"
+      echo "  => sudo nmcli device set ${INTERFACE} managed yes"
+      echo "  => if it comes back after reboot, check /etc/network/interfaces & /etc/netplan"
+    else
+      echo "[--] ${INTERFACE} : ${STATE:-unknown}"
+    fi
+  done
+  return ${STATUS}
+}
+# Router > internet > DNS
+sysnetping() {
+  local GATEWAY=$(ip route show default 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "via") {print $(i + 1); exit}}')
+  local INTERNET=0 DNS=0
+
+  echo "== Connection =="
+  if [[ -z "$(ip route show default 2>/dev/null)" ]]; then
+    echo "[KO] No route to internet : not connected, or no address received from the router"
+    echo "  => nmcli device"
+    return 1
+  fi
+  if ping -c 2 -W 2 1.1.1.1 >/dev/null 2>&1; then INTERNET=1; fi
+  if timeout 10 getent hosts ubuntu.com >/dev/null 2>&1; then DNS=1; fi
+
+  if [[ "${INTERNET}" -eq 1 && "${DNS}" -eq 1 ]]; then
+    echo "[OK] Internet & DNS"
+    return 0
+  fi
+  if [[ "${INTERNET}" -eq 1 ]]; then
+    echo "[KO] Internet works but not DNS (names like ubuntu.com)"
+    echo "  => sudo systemctl restart systemd-resolved"
+    return 1
+  fi
+  if [[ "${DNS}" -eq 1 ]]; then
+    echo "[--] DNS works but not ping : this network probably blocks ping. Try a website"
+    return 0
+  fi
+  if [[ -n "${GATEWAY}" ]] && ping -c 2 -W 2 "${GATEWAY}" >/dev/null 2>&1; then
+    echo "[KO] Router ${GATEWAY} answers but not internet : check the router"
+  else
+    echo "[KO] Router ${GATEWAY} doesn't answer : check the cable or wifi signal, then restart the router"
+  fi
+  return 1
+}
+
 # Services
 srvps() {
   echo "service --status-all"
