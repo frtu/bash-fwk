@@ -83,6 +83,7 @@ inst_gdrive() {
   enablelib sys-rclone
 }
 ## Samba
+export SMB_CONF=/etc/samba/smb.conf
 inst_samba() {
   inst samba samba-common-bin
 }
@@ -90,16 +91,110 @@ smbrestart() {
   srvrestart smbd
 }
 smbconf() {
-  sudo vi /etc/samba/smb.conf
+  ${SUDO_CONDITIONAL} vi ${SMB_CONF}
 }
+# Samba needs BOTH a Linux account (file permissions) and a Samba password (login)
 smbadduser() {
   usage $# "USERNAME"
   ## Display Usage and exit if insufficient parameters. Parameters prefix with [ are OPTIONAL.
   if [[ "$?" -ne 0 ]]; then return -1; fi
 
   local USERNAME=$1
-  echo "sudo smbpasswd -a ${USERNAME}"
-  sudo smbpasswd -a ${USERNAME}
+  if ! id "${USERNAME}" >/dev/null 2>&1; then
+    echo "Linux user '${USERNAME}' doesn't exist : creating it for Samba only (no home, no shell login)"
+    echo "${SUDO_CONDITIONAL}useradd -M -s /usr/sbin/nologin ${USERNAME}"
+    ${SUDO_CONDITIONAL} useradd -M -s /usr/sbin/nologin "${USERNAME}" || return 1
+  fi
+
+  echo "${SUDO_CONDITIONAL}smbpasswd -a ${USERNAME}"
+  ${SUDO_CONDITIONAL} smbpasswd -a "${USERNAME}"
+}
+# Share a folder with ONE Samba user (no guest access)
+smbaddshare() {
+  usage $# "SHARE_NAME" "FOLDER_PATH" "USERNAME" "[READ_ONLY:no]"
+  ## Display Usage and exit if insufficient parameters. Parameters prefix with [ are OPTIONAL.
+  if [[ "$?" -ne 0 ]]; then return 1; fi
+
+  local SHARE_NAME=$1
+  local FOLDER_PATH=$2
+  local USERNAME=$3
+  local READ_ONLY=${4:-no}
+
+  if [[ ! "${SHARE_NAME}" =~ ^[A-Za-z0-9_.-]+$ ]] || echo "${SHARE_NAME}" | grep -qiE '^(global|homes|printers)$'; then
+    echo "Invalid SHARE_NAME '${SHARE_NAME}' : use letters, digits, _ . - (global, homes & printers are reserved)" >&2
+    return 1
+  fi
+  # % and \ have a special meaning in smb.conf
+  if [[ "${FOLDER_PATH}" != /* || "${FOLDER_PATH}" == *[%\\]* || "${FOLDER_PATH}" == *$'\n'* ]]; then
+    echo "Invalid FOLDER_PATH '${FOLDER_PATH}' : must be absolute, without % or \\" >&2
+    return 1
+  fi
+  if [[ "${READ_ONLY}" != "yes" && "${READ_ONLY}" != "no" ]]; then
+    echo "Invalid READ_ONLY '${READ_ONLY}' : yes or no" >&2
+    return 1
+  fi
+  if ! ${SUDO_CONDITIONAL} test -f "${SMB_CONF}"; then
+    echo "'${SMB_CONF}' doesn't exist! Run 'inst_samba' first" >&2
+    return 1
+  fi
+  if ! ${SUDO_CONDITIONAL} pdbedit -L -u "${USERNAME}" >/dev/null 2>&1; then
+    echo "'${USERNAME}' is not a Samba user! Run 'smbadduser ${USERNAME}' first" >&2
+    return 1
+  fi
+  if ${SUDO_CONDITIONAL} cat "${SMB_CONF}" | tr -d ' \t' | grep -qixF "[${SHARE_NAME}]"; then
+    echo "Share '${SHARE_NAME}' already exists! Edit it with 'smbconf'" >&2
+    return 1
+  fi
+
+  # Validate a copy, so that a mistake never reaches the live config
+  local TMP_CONF=$(mktemp)
+  ${SUDO_CONDITIONAL} cat "${SMB_CONF}" > "${TMP_CONF}"
+  cat >> "${TMP_CONF}" <<EOF
+
+[${SHARE_NAME}]
+   path = ${FOLDER_PATH}
+   browseable = yes
+   guest ok = no
+   valid users = ${USERNAME}
+   read only = ${READ_ONLY}
+   create mask = 0664
+   directory mask = 0775
+EOF
+  if ! testparm -s "${TMP_CONF}" >/dev/null 2>&1; then
+    echo "Invalid config, '${SMB_CONF}' is unchanged :" >&2
+    testparm -s "${TMP_CONF}" >/dev/null
+    rm -f "${TMP_CONF}"
+    return 1
+  fi
+
+  # Only a NEW folder gets its owner set : never change permissions of existing files
+  if ! ${SUDO_CONDITIONAL} test -d "${FOLDER_PATH}"; then
+    echo "Create folder ${FOLDER_PATH} owned by ${USERNAME}"
+    if ! ${SUDO_CONDITIONAL} mkdir -p "${FOLDER_PATH}" || ! ${SUDO_CONDITIONAL} chown "${USERNAME}:" "${FOLDER_PATH}"; then
+      rm -f "${TMP_CONF}"
+      return 1
+    fi
+  fi
+
+  echo "Add [${SHARE_NAME}] to ${SMB_CONF} (previous version : ${SMB_CONF}.bak)"
+  if ! ${SUDO_CONDITIONAL} cp -p "${SMB_CONF}" "${SMB_CONF}.bak" || ! ${SUDO_CONDITIONAL} tee "${SMB_CONF}" < "${TMP_CONF}" >/dev/null; then
+    rm -f "${TMP_CONF}"
+    return 1
+  fi
+  rm -f "${TMP_CONF}"
+
+  # Samba can't give more access than Linux does
+  local ACCESS="-r"
+  if [[ "${READ_ONLY}" == "no" ]]; then ACCESS="-w"; fi
+  if ! ${SUDO_CONDITIONAL} su -s /bin/sh "${USERNAME}" -c "test ${ACCESS} \"\$0\" && test -x \"\$0\"" "${FOLDER_PATH}"; then
+    echo "== ATTENTION '${USERNAME}' lacks Linux permissions on ${FOLDER_PATH} (test ${ACCESS} & -x). Check with : namei -l ${FOLDER_PATH} ==" >&2
+  fi
+
+  # Reload keeps the current connections open, unlike smbrestart
+  if ! ${SUDO_CONDITIONAL} smbcontrol smbd reload-config; then
+    echo "Samba is not running? Start it with 'smbrestart'" >&2
+  fi
+  echo "Share ready : //$(hostname)/${SHARE_NAME} (user ${USERNAME})"
 }
 
 inst_brew() {
