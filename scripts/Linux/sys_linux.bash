@@ -197,6 +197,64 @@ EOF
   echo "Share ready : //$(hostname)/${SHARE_NAME} (user ${USERNAME})"
 }
 
+## MiniDLNA : stream media to TVs, consoles... on the local network (NO login, unlike Samba)
+export DLNA_CONF=/etc/minidlna.conf
+inst_minidlna() {
+  inst minidlna
+}
+dlnarestart() {
+  srvrestart minidlna
+}
+dlnaconf() {
+  ${SUDO_CONDITIONAL} vi ${DLNA_CONF}
+}
+dlnaaddfolder() {
+  usage $# "FOLDER_PATH" "[MEDIA_TYPE:A=audio,V=video,P=pictures,PV=both. All by default]"
+  ## Display Usage and exit if insufficient parameters. Parameters prefix with [ are OPTIONAL.
+  if [[ "$?" -ne 0 ]]; then return 1; fi
+
+  local FOLDER_PATH=$1
+  local MEDIA_TYPE=$2
+
+  if [[ "${FOLDER_PATH}" != /* || "${FOLDER_PATH}" == *$'\n'* ]]; then
+    echo "Invalid FOLDER_PATH '${FOLDER_PATH}' : must be absolute" >&2
+    return 1
+  fi
+  if [[ -n "${MEDIA_TYPE}" && ! "${MEDIA_TYPE}" =~ ^(A|V|P|PV)$ ]]; then
+    echo "Invalid MEDIA_TYPE '${MEDIA_TYPE}' : A, V, P or PV" >&2
+    return 1
+  fi
+  if ! ${SUDO_CONDITIONAL} test -f "${DLNA_CONF}"; then
+    echo "'${DLNA_CONF}' doesn't exist! Run 'inst_minidlna' first" >&2
+    return 1
+  fi
+  if ! ${SUDO_CONDITIONAL} test -d "${FOLDER_PATH}"; then
+    echo "Folder '${FOLDER_PATH}' doesn't exist!" >&2
+    return 1
+  fi
+  if ${SUDO_CONDITIONAL} sed -nE 's/^media_dir=([AVP]+,)?//p' "${DLNA_CONF}" | grep -qxF "${FOLDER_PATH}"; then
+    echo "'${FOLDER_PATH}' is already shared! Edit it with 'dlnaconf'" >&2
+    return 1
+  fi
+  # The service runs as its own Linux user, which needs to read the folder
+  if ! ${SUDO_CONDITIONAL} su -s /bin/sh minidlna -c 'test -r "$0" && test -x "$0"' "${FOLDER_PATH}"; then
+    echo "User 'minidlna' can't read ${FOLDER_PATH}. Check with : namei -l ${FOLDER_PATH}" >&2
+    return 1
+  fi
+
+  local MEDIA_DIR="media_dir=${MEDIA_TYPE:+${MEDIA_TYPE},}${FOLDER_PATH}"
+  echo "Add ${MEDIA_DIR} to ${DLNA_CONF} (previous version : ${DLNA_CONF}.bak)"
+  ${SUDO_CONDITIONAL} cp -p "${DLNA_CONF}" "${DLNA_CONF}.bak" || return 1
+  printf '\n%s\n' "${MEDIA_DIR}" | ${SUDO_CONDITIONAL} tee -a "${DLNA_CONF}" >/dev/null || return 1
+
+  if ! dlnarestart; then
+    echo "Folder added, but MiniDLNA failed to restart! Check with : srvstatus minidlna" >&2
+    return 1
+  fi
+  # MiniDLNA rejects hostnames (400 Bad Request) : use the IP
+  echo "Status page : http://$(hostname -I | awk '{print $1}'):8200"
+}
+
 inst_brew() {
   echo "Install Homebrew on Linux : https://docs.brew.sh/Homebrew-on-Linux"
   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
