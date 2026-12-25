@@ -202,6 +202,15 @@ export DLNA_CONF=/etc/minidlna.conf
 inst_minidlna() {
   inst minidlna
 }
+uninst_minidlna() {
+  uninst minidlna
+}
+dlnastart() {
+  srvstart minidlna
+}
+dlnastop() {
+  srvstop minidlna
+}
 dlnarestart() {
   srvrestart minidlna
 }
