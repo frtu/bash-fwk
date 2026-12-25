@@ -6,7 +6,7 @@ Share folders of a Linux machine with Windows, Mac and Linux computers on your n
 
 ## Quick start
 
-On Ubuntu, with bash-fwk installed (see the [README](../README.md)) :
+On Ubuntu, with bash-fwk installed (see the [README](../../README.md)) :
 
 ```
 inst_samba

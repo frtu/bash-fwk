@@ -6,7 +6,7 @@ Stream videos, music and pictures from a Linux machine to the TVs, consoles and 
 
 ## Quick start
 
-On Ubuntu, with bash-fwk installed (see the [README](../README.md)) :
+On Ubuntu, with bash-fwk installed (see the [README](../../README.md)) :
 
 ```
 inst_minidlna
