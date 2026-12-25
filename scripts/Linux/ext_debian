@@ -34,7 +34,7 @@ inst_pibenchmarks() {
   ${SUDO_CONDITIONAL} curl https://raw.githubusercontent.com/TheRemote/PiBenchmarks/master/Storage.sh | ${SUDO_CONDITIONAL} bash
 }
 # Perofrmance testing
-alias inst_sysbench=inst sysbench
+alias inst_sysbench="inst sysbench"
 
 inst_samba() {
   ${SUDO_CONDITIONAL} inst samba samba-common-bin cifs-utils -y

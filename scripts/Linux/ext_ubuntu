@@ -4,6 +4,15 @@ echo "=== Loading Ubuntu ==="
 export NODE_URL_PREFIX="deb"
 export EXEC="sudo -E bash -"
 
+sysfix() {
+  echo "sudo dpkg --configure -a"
+  sudo dpkg --configure -a
+}
+sysupg() {
+  echo "sudo apt-get update && sudo apt-get upgrade -y"
+  sudo apt-get update && sudo apt-get upgrade -y
+}
+
 inst_exfat() {
   inst exfat-fuse exfat-utils
 }
@@ -212,9 +221,9 @@ syslangen() {
 syslangunset() {
   unset LC_ALL
 }
-sysupg() {
+sysupdfullrelease() {
   sudo do-release-upgrade
 }
-sysupgchk() {
+sysupdfullreleasechk() {
   sudo do-release-upgrade -c
 }

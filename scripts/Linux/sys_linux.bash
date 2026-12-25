@@ -1,13 +1,15 @@
 if [ -f /etc/redhat-release ]; then
-  import lib-inst
   import lib-systemctl
   source $SCRIPTS_FOLDER/ext_centos
+  # Load AFTER ext_* : prefixes the distro's INSTALL_TOOL / UNINSTALL_TOOL with sudo when not root
+  import lib-inst
 fi
 if [ -f /etc/lsb-release ]; then
-  import lib-inst
   import lib-systemctl
   source $SCRIPTS_FOLDER/ext_debian
   source $SCRIPTS_FOLDER/ext_ubuntu
+  # Load AFTER ext_* : prefixes the distro's INSTALL_TOOL / UNINSTALL_TOOL with sudo when not root
+  import lib-inst
 fi
 if [ -f /etc/alpine-release ]; then
   source $SCRIPTS_FOLDER/ext_alpine

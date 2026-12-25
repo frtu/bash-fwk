@@ -4,6 +4,8 @@ if [[ -z "$UNINSTALL_TOOL" ]] ; then UNINSTALL_TOOL="apt purge" ; fi
 if [[ -z "$CHECK_SUDO" ]] && [[ $(id -u) -ne 0 ]] ; then 
   export INSTALL_TOOL="sudo $INSTALL_TOOL"
   export UNINSTALL_TOOL="sudo $UNINSTALL_TOOL"
+  # Optional : not every distro defines one
+  if [[ -n "$CLEANUP_TOOL" ]] ; then export CLEANUP_TOOL="sudo $CLEANUP_TOOL" ; fi
   # ONLY needed when not root
   export SUDO_CONDITIONAL="sudo "
 fi
