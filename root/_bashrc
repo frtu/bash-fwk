@@ -5,7 +5,6 @@ if ! typeset -f load_folder >/dev/null 2>&1; then
     echo "bash-fwk: load_folder still missing after loading ~/.bash_profile (is ~/core linked?)" >&2
     return 1
   fi
-  echo "Function 'load_folder' does not exist. Loading ~/.bash_profile" >&2
   export BASH_FWK_LOADING=1
   source ~/.bash_profile    # loads base.bash, then sources this file again, which does the loading
   unset BASH_FWK_LOADING
