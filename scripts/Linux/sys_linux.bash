@@ -77,6 +77,68 @@ inst_full() {
   inst_desktop
 }
 
+## Grub : display the boot options (READ ONLY). Edit the file then run 'sudo update-grub', or use 'inst_grub_customizer'
+export SYS_GRUB_CONF=/etc/default/grub
+# Print the lines matching a regex (internal). ${SYS_GRUB_CONF}.d/*.cfg are read last by grub, so they win
+_sysgrubgrep() {
+  local FILE LINES STATUS=1
+  if [[ ! -f "${SYS_GRUB_CONF}" ]]; then
+    echo "'${SYS_GRUB_CONF}' doesn't exist! Is grub installed?" >&2
+    return 2
+  fi
+  for FILE in "${SYS_GRUB_CONF}" "${SYS_GRUB_CONF}.d"/*.cfg; do
+    if [[ ! -f "${FILE}" ]]; then continue; fi
+    LINES=$(grep -E "$1" "${FILE}")
+    if [[ -z "${LINES}" ]]; then continue; fi
+    STATUS=0
+    echo "== ${FILE} =="
+    echo "${LINES}"
+  done
+  return ${STATUS}
+}
+# Options in use
+sysgrub() {
+  _sysgrubgrep '^[[:space:]]*(export[[:space:]]+)?[A-Z_]+='
+}
+# Options in use AND the commented ones (#), that can be enabled
+sysgruball() {
+  _sysgrubgrep '^[[:space:]]*#?[[:space:]]*(export[[:space:]]+)?[A-Z_]+='
+}
+sysgrubget() {
+  usage $# "OPTION:TIMEOUT or GRUB_TIMEOUT" "[OPTION...]"
+  ## Display Usage and exit if insufficient parameters. Parameters prefix with [ are OPTIONAL.
+  if [[ "$?" -ne 0 ]]; then return 1; fi
+
+  local OPTION NAMES=""
+  for OPTION in "$@"; do
+    if [[ ! "${OPTION}" =~ ^[A-Za-z_]+$ ]]; then
+      echo "Invalid OPTION '${OPTION}' : list them with 'sysgruball'" >&2
+      return 1
+    fi
+    OPTION=$(echo "${OPTION}" | tr '[:lower:]' '[:upper:]')
+    NAMES="${NAMES:+${NAMES}|}${OPTION#GRUB_}"
+  done
+
+  _sysgrubgrep "^[[:space:]]*(export[[:space:]]+)?GRUB_(${NAMES})="
+  local STATUS=$?
+  if [[ "${STATUS}" -eq 1 ]]; then
+    echo "Not set, grub uses its default : GRUB_${NAMES//|/, GRUB_}" >&2
+  fi
+  return ${STATUS}
+}
+# Entry started by default
+sysgrubdefault() {
+  sysgrubget DEFAULT SAVEDEFAULT
+}
+# Is the menu displayed, and for how long?
+sysgrubtimeout() {
+  sysgrubget TIMEOUT TIMEOUT_STYLE HIDDEN_TIMEOUT RECORDFAIL_TIMEOUT
+}
+# Kernel parameters
+sysgrubcmdline() {
+  sysgrubget CMDLINE_LINUX_DEFAULT CMDLINE_LINUX
+}
+
 ## Google Drive
 inst_gdrive() {
   inst rclone
