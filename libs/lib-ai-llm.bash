@@ -148,7 +148,9 @@ lmo() {
   if [ -n "${MODEL_NAME}" ]; then
     OPTIONAL_ARGS="--model ${MODEL_NAME}"
   fi
+  OPTIONAL_ARGS="--auto ${OPTIONAL_ARGS}"
 
+  echo "opencode ${OPTIONAL_ARGS} $@"
   opencode $@
 }
 lmocd() {
